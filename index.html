@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1011">
 <title>Loops</title>
-<meta name="claude:search" content="A small dark mobile app for logging closed loops: finished tasks, answered messages, things ordered. Each day with an entry builds a streak, with a freeze earned after seven days. Shows a big streak number, a 14-day dot strip and a dated log. Habit tracker, streak counter, done list.">
-
+<meta name="claude:search" content="A small dark mobile app for logging closed loops: finished tasks, answered messages, things ordered. Each day with an entry builds a streak, with a freeze earned after seven days. Things still pending can be parked as open loops in a hidden drawer and closed with one tap. Habit tracker, streak counter, done list.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -22,8 +21,9 @@
     padding: calc(env(safe-area-inset-top) + 8px) 18px calc(env(safe-area-inset-bottom) + 12px); }
   #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .dock { flex: none; border-top: 1px solid var(--line); padding-top: 12px; }
-  #sync { flex: none; align-self: flex-start; margin-top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+  #sync { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
   #sync.ok { background: var(--ok); } #sync.busy { background: var(--accent); } #sync.err { background: #e5484d; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
   .hero { display: flex; align-items: center; gap: 14px; padding: 0 0 10px; }
   .num { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; min-width: 1.2em; }
@@ -34,6 +34,11 @@
   .label b { color: var(--accent); font-weight: 600; }
   .meta { display: flex; gap: 14px; margin-top: 2px; font-size: 13px; color: var(--muted); }
   .meta .ice { color: var(--ice); }
+  .side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; align-self: stretch; justify-content: space-between; }
+  #openPill { display: none; background: var(--card); color: var(--muted); border: 1px solid var(--line);
+    border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 600; }
+  #openPill.show { display: block; }
+  #openPill.on { color: var(--text); border-color: var(--muted); }
 
   .dots { display: flex; justify-content: space-between; align-items: center; margin: 0 2px 14px; }
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); flex: none; }
@@ -45,9 +50,10 @@
   input[type=text] { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--line); color: var(--text);
     border-radius: 12px; padding: 14px; font-size: 16px; outline: none; }
   input[type=text]:focus { border-color: var(--accent); }
-  button { background: var(--accent); color: #111; border: 0; border-radius: 12px; padding: 0 18px;
+  button { background: var(--accent); color: #111; border: 0; border-radius: 12px; padding: 0 16px;
     font-weight: 700; font-size: 15px; cursor: pointer; }
   button:disabled { opacity: .4; }
+  button.ghost { background: var(--card); color: var(--text); border: 1px solid var(--line); }
   .hint { color: var(--muted); font-size: 12px; margin: 6px 2px 0; }
   .hint:empty { display: none; }
 
@@ -58,9 +64,20 @@
   .entry .d { flex: none; width: 52px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .entry .t { flex: 1; overflow-wrap: anywhere; }
   .entry.pending .t { opacity: .6; }
-  .entry .del { display: none; background: #e5484d; color: #fff; padding: 6px 10px; font-size: 13px; }
-  .entry.open .del { display: block; align-self: center; }
+  .del { display: none; background: #e5484d; color: #fff; padding: 6px 10px; font-size: 13px; }
+  .reveal .del { display: block; align-self: center; }
   .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+
+  #drawer { display: none; max-height: 40vh; overflow-y: auto; margin: 0 0 12px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; }
+  #drawer.show { display: block; }
+  .ol { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .ol:first-child { border-top: 0; }
+  .ol .t { flex: 1; overflow-wrap: anywhere; }
+  .ol .since { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .ol .chk { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: transparent;
+    border: 2px solid var(--accent); color: var(--accent); font-size: 15px; line-height: 1; }
+  .ol.reveal .since, .ol.reveal .chk { display: none; }
 
   #setup { display: none; } #setup.show { display: block; } #app.hide { display: none; }
   #setup h1 { font-size: 28px; margin: 20px 0 6px; } #setup p { color: var(--muted); }
@@ -77,33 +94,38 @@
     <input type="text" id="cfgK" placeholder="Token" autocomplete="off">
     <button id="cfgSave">Save</button>
     <p style="margin-top:28px">Just testing?</p>
-    <button id="cfgLocal" style="background:var(--card);color:var(--text);border:1px solid var(--line)">Try without sync</button>
-    <button id="cfgDemo" style="background:var(--card);color:var(--text);border:1px solid var(--line);margin-top:8px">Try with demo data</button>
+    <button id="cfgLocal" class="ghost">Try without sync</button>
+    <button id="cfgDemo" class="ghost" style="margin-top:8px">Try with demo data</button>
   </section>
 
   <section id="app" class="hide">
     <div id="list"></div>
     <div class="dock">
-    <div class="hero">
-      <div class="num" id="streak">0</div>
-      <div class="info">
-        <div class="label" id="label">day streak</div>
-        <div class="meta"><span id="best"></span><span id="freeze"></span></div>
+      <div id="drawer"></div>
+      <div class="hero">
+        <div class="num" id="streak">0</div>
+        <div class="info">
+          <div class="label" id="label">day streak</div>
+          <div class="meta"><span id="best"></span><span id="freeze"></span></div>
+        </div>
+        <div class="side">
+          <span id="sync" title="sync"></span>
+          <button id="openPill" type="button"></button>
+        </div>
       </div>
-      <span id="sync" title="sync"></span>
-    </div>
-    <div class="dots" id="dots"></div>
-
-    <form id="form" autocomplete="off">
-      <input type="text" id="text" placeholder="What did you close?" maxlength="500" enterkeyhint="done">
-      <button id="add" disabled>Close</button>
-    </form>
-    <div class="hint" id="hint"></div>
+      <div class="dots" id="dots"></div>
+      <form id="form" autocomplete="off">
+        <input type="text" id="text" placeholder="What's the loop?" maxlength="500" enterkeyhint="done">
+        <button type="button" id="park" class="ghost" disabled>+ Open</button>
+        <button type="submit" id="add" disabled>Close</button>
+      </form>
+      <div class="hint" id="hint"></div>
     </div>
   </section>
 </main>
 
 <script>
+{
 const TZ = 'Europe/Berlin';
 const FREEZE_AFTER = 7;
 const K = { cfg: 'loops.cfg', cache: 'loops.cache', queue: 'loops.queue' };
@@ -115,12 +137,11 @@ const store = {
 };
 
 // ---- config: from #u=...&k=... link, else stored ----
-(function readHash() {
-  if (!location.hash.includes('k=')) return;
+if (location.hash.includes('k=')) {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('u') && h.get('k')) store.set(K.cfg, { u: h.get('u'), k: h.get('k') });
   history.replaceState(null, '', location.pathname);
-})();
+}
 let cfg = store.get(K.cfg, null);
 let cache = store.get(K.cache, { entries: [] });
 let queue = store.get(K.queue, []);
@@ -130,10 +151,9 @@ const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric',
 const dayOf = ts => dayFmt.format(new Date(ts));
 const nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 const prevDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
-function dayLabel(d, today) {
-  if (d === today) return 'Today';
-  return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-}
+const dayLabel = (d, today) => d === today ? 'Today'
+  : new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Mirrors computeStreak_ in Code.gs
 function computeStreak(dates, today) {
@@ -155,62 +175,84 @@ function computeStreak(dates, today) {
   return Object.assign(out, { streak, best, freeze, progress: since });
 }
 
-// entries = server cache + pending adds − pending deletes
-function view() {
-  const del = new Set(queue.filter(q => q.action === 'delete').map(q => q.id));
-  const known = new Set(cache.entries.map(e => e.id));
-  const pend = queue.filter(q => q.action === 'add' && !known.has(q.id)).map(q => ({ id: q.id, ts: q.ts, text: q.text, pending: true }));
-  return [...pend, ...cache.entries].filter(e => !del.has(e.id)).sort((a, b) => b.ts - a.ts);
+// Apply queued actions on top of a list of entries. Entry: { id, ts, text, open? }
+function applyQueue(entries, q, markPending) {
+  const map = new Map(entries.map(e => [e.id, Object.assign({}, e)]));
+  for (const a of q) {
+    if (a.action === 'add' || a.action === 'open') {
+      if (!map.has(a.id)) map.set(a.id, { id: a.id, ts: a.ts, text: a.text, open: a.action === 'open', pending: markPending });
+    } else if (a.action === 'close') {
+      const e = map.get(a.id);
+      if (e) Object.assign(e, { open: false, ts: a.ts, pending: markPending });
+    } else if (a.action === 'delete') map.delete(a.id);
+  }
+  return [...map.values()];
 }
+const view = () => applyQueue(cache.entries, queue, true);
 
 // ---- render ----
-let lastStreak = null, lastCount = -1, stick = true;
-// keep the newest loop in view, also when the screen/frame resizes (keyboard, app bars, viewer)
+let lastStreak = null, lastCount = -1, stick = true, drawerOpen = false;
 function toBottom() {
   const list = $('list');
   const go = () => {
     list.scrollTop = list.scrollHeight;
     const last = list.lastElementChild;
-    if (last && list.scrollHeight <= list.clientHeight + 1) last.scrollIntoView({ block: 'end' }); // page itself scrolls
+    if (last && list.scrollHeight <= list.clientHeight + 1) last.scrollIntoView({ block: 'end' });
   };
   go(); requestAnimationFrame(go); setTimeout(go, 250);
 }
+
 function render() {
-  const entries = view();
+  const all = view();
+  const closed = all.filter(e => !e.open).sort((a, b) => b.ts - a.ts);
+  const open = all.filter(e => e.open).sort((a, b) => a.ts - b.ts);
   const today = dayOf(Date.now());
-  const s = computeStreak(entries.map(e => dayOf(e.ts)), today);
+  const s = computeStreak(closed.map(e => dayOf(e.ts)), today);
 
   const num = $('streak');
   num.textContent = s.streak;
   if (lastStreak !== null && s.streak > lastStreak) { num.classList.remove('pulse'); void num.offsetWidth; num.classList.add('pulse'); }
   lastStreak = s.streak;
-
   $('label').innerHTML = s.loggedToday ? 'day streak · <b>today done</b>'
     : s.streak ? 'day streak · close one today' : 'day streak';
   $('best').textContent = 'Best ' + s.best;
   $('freeze').innerHTML = s.freeze ? '<span class="ice">❄ Freeze ready</span>' : `❄ ${s.progress}/${FREEZE_AFTER}`;
 
   // last 14 days
-  const logged = new Set(entries.map(e => dayOf(e.ts))), frozen = new Set(s.frozen);
+  const logged = new Set(closed.map(e => dayOf(e.ts))), frozen = new Set(s.frozen);
   let d = today; const days = [];
   for (let i = 0; i < 14; i++) { days.unshift(d); d = prevDay(d); }
   $('dots').innerHTML = days.map(x =>
     `<div class="dot ${logged.has(x) ? 'on' : frozen.has(x) ? 'frozen' : ''} ${x === today ? 'today' : ''}" title="${x}"></div>`).join('');
 
-  // list grouped by day
-  if (!entries.length) { $('list').innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; lastCount = 0; return; }
-  const list = $('list'), grew = entries.length !== lastCount; lastCount = entries.length;
-  list.innerHTML = entries.slice(0, 300).reverse().map(e =>
+  // open loops pill + drawer
+  if (!open.length) drawerOpen = false;
+  const pill = $('openPill');
+  pill.textContent = open.length + ' open';
+  pill.classList.toggle('show', open.length > 0);
+  pill.classList.toggle('on', drawerOpen);
+  const drawer = $('drawer');
+  drawer.classList.toggle('show', drawerOpen);
+  drawer.innerHTML = open.map(e =>
+    `<div class="ol" data-id="${esc(e.id)}">
+      <span class="t">${esc(e.text)}</span><span class="since">${dayLabel(dayOf(e.ts), today)}</span>
+      <button class="del" data-del="${esc(e.id)}">Delete</button>
+      <button class="chk" data-close="${esc(e.id)}" aria-label="Close loop">✓</button></div>`).join('');
+
+  // closed log: oldest at top, newest at bottom
+  const list = $('list');
+  if (!closed.length) { list.innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; lastCount = 0; return; }
+  const grew = closed.length !== lastCount; lastCount = closed.length;
+  list.innerHTML = closed.slice(0, 300).reverse().map(e =>
     `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${esc(e.id)}">
       <span class="d">${dayLabel(dayOf(e.ts), today)}</span><span class="t">${esc(e.text)}</span>
       <button class="del" data-del="${esc(e.id)}">Delete</button></div>`).join('');
   if (grew) { stick = true; toBottom(); }
 }
-const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---- sync ----
 let syncing = false;
-function setSync(c) { $('sync').className = c; }
+const setSync = c => { $('sync').className = c; };
 async function call(body) {
   const res = await fetch(cfg.u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(Object.assign({ token: cfg.k }, body)) });
@@ -221,9 +263,7 @@ async function call(body) {
 async function sync() {
   if (!cfg || syncing) return;
   if (cfg.local) { // test mode: everything stays on this device
-    const del = new Set(queue.filter(q => q.action === 'delete').map(q => q.id));
-    const adds = queue.filter(q => q.action === 'add').map(({ id, ts, text }) => ({ id, ts, text }));
-    cache = { entries: [...adds, ...cache.entries].filter(e => !del.has(e.id)) };
+    cache = { entries: applyQueue(cache.entries, queue, false) };
     queue = []; store.set(K.cache, cache); store.set(K.queue, queue);
     setSync('ok'); $('hint').textContent = 'Test mode — saved on this device only.'; render(); return;
   }
@@ -231,8 +271,7 @@ async function sync() {
   try {
     let data = null;
     while (queue.length) {
-      const q = queue[0];
-      data = await call(q);
+      data = await call(queue[0]);
       queue.shift(); store.set(K.queue, queue);
     }
     if (!data) data = await call({ action: 'state' });
@@ -240,35 +279,43 @@ async function sync() {
     setSync('ok'); $('hint').textContent = '';
   } catch (e) {
     setSync('err');
-    if (String(e.message) === 'unauthorized') { $('hint').textContent = 'Token rejected — open your setup link again.'; }
-    else if (queue.length) { $('hint').textContent = `Offline — ${queue.length} waiting to sync.`; }
+    if (String(e.message) === 'unauthorized') $('hint').textContent = 'Token rejected — open your setup link again.';
+    else if (queue.length) $('hint').textContent = `Offline — ${queue.length} waiting to sync.`;
   } finally { syncing = false; render(); }
 }
+function act(a) { queue.push(a); store.set(K.queue, queue); render(); sync(); }
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()).toString();
 
 // ---- actions ----
-const input = $('text'), btn = $('add');
-input.addEventListener('input', () => { btn.disabled = !input.value.trim(); });
-$('form').addEventListener('submit', ev => {
-  ev.preventDefault();
+const input = $('text');
+input.addEventListener('input', () => { const off = !input.value.trim(); $('add').disabled = off; $('park').disabled = off; });
+function submit(kind) {
   const text = input.value.trim();
   if (!text) return;
-  const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()).toString();
-  queue.push({ action: 'add', id, ts: Date.now(), text }); store.set(K.queue, queue);
-  input.value = ''; btn.disabled = true; input.blur();
-  render(); sync();
-});
-$('list').addEventListener('click', ev => {
-  const delId = ev.target.dataset && ev.target.dataset.del;
-  if (delId) {
-    const qi = queue.findIndex(q => q.action === 'add' && q.id === delId);
-    if (qi >= 0) queue.splice(qi, 1); else queue.push({ action: 'delete', id: delId });
-    store.set(K.queue, queue); render(); sync(); return;
-  }
-  const row = ev.target.closest('.entry');
+  input.value = ''; $('add').disabled = true; $('park').disabled = true; input.blur();
+  act({ action: kind, id: newId(), ts: Date.now(), text });
+}
+$('form').addEventListener('submit', ev => { ev.preventDefault(); submit('add'); });
+$('park').addEventListener('click', () => submit('open'));
+$('openPill').addEventListener('click', () => { drawerOpen = !drawerOpen; render(); });
+
+function removeEntry(id) {
+  const qi = queue.findIndex(q => (q.action === 'add' || q.action === 'open') && q.id === id);
+  if (qi >= 0) { queue = queue.filter(q => q.id !== id); store.set(K.queue, queue); render(); sync(); }
+  else act({ action: 'delete', id });
+}
+function onTap(ev, rowSel) {
+  const t = ev.target;
+  if (t.dataset.del) return removeEntry(t.dataset.del);
+  if (t.dataset.close) return act({ action: 'close', id: t.dataset.close, ts: Date.now() });
+  const row = t.closest(rowSel);
   if (!row) return;
-  document.querySelectorAll('.entry.open').forEach(r => r !== row && r.classList.remove('open'));
-  row.classList.toggle('open');
-});
+  document.querySelectorAll('.reveal').forEach(r => r !== row && r.classList.remove('reveal'));
+  row.classList.toggle('reveal');
+}
+$('list').addEventListener('click', ev => onTap(ev, '.entry'));
+$('drawer').addEventListener('click', ev => onTap(ev, '.ol'));
+
 $('cfgSave').addEventListener('click', () => {
   const u = $('cfgU').value.trim(), k = $('cfgK').value.trim();
   if (!u || !k) return;
@@ -276,24 +323,25 @@ $('cfgSave').addEventListener('click', () => {
 });
 $('cfgLocal').addEventListener('click', () => { cfg = { local: true }; store.set(K.cfg, cfg); start(); });
 $('cfgDemo').addEventListener('click', () => {
-  // 9 logged days, one missed day after day 7 (uses the freeze), today still open
+  // 10 logged days, one missed day after day 7 (uses the freeze), today still open, plus a few open loops
   const samples = ['Replied to the landlord', 'Ordered new CrossFit grips', 'Paid the club invoice', 'Answered Marco on Teams',
     'Booked the camper service', 'Sent the Q4 deck feedback', 'Returned the parcel', 'Called the insurance', 'Filed the receipts', 'Fixed the bike light'];
   const day = 864e5, now = Date.now(), entries = [];
   [11, 10, 9, 8, 7, 6, 5, 3, 2, 1].forEach((back, i) => entries.push({ id: 'demo' + i, ts: now - back * day, text: samples[i] }));
+  [['Reply to Jonas about the camper trip', 4], ['Order new basketball shoes', 2], ['Cancel the old phone contract', 0]]
+    .forEach(([text, back], i) => entries.push({ id: 'demo-open' + i, ts: now - back * day, text, open: true }));
   cache = { entries }; store.set(K.cache, cache);
   cfg = { local: true }; store.set(K.cfg, cfg); start();
 });
+
+const list = $('list');
+list.addEventListener('scroll', () => { stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40; }, { passive: true });
+const ro = new ResizeObserver(() => { if (stick) toBottom(); });
+ro.observe(list); ro.observe(document.documentElement);
+window.addEventListener('load', () => { if (stick) toBottom(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sync(); } });
 window.addEventListener('online', sync);
 
-{
-  const list = $('list');
-  list.addEventListener('scroll', () => { stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40; }, { passive: true });
-  const ro = new ResizeObserver(() => { if (stick) toBottom(); });
-  ro.observe(list); ro.observe(document.documentElement);
-  window.addEventListener('load', () => { if (stick) toBottom(); });
-}
 function start() {
   const ok = !!cfg;
   $('setup').classList.toggle('show', !ok);
@@ -302,6 +350,7 @@ function start() {
 }
 start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>

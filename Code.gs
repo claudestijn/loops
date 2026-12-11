@@ -12,7 +12,7 @@ function setup() {
   let sh = ss.getSheetByName(SHEET);
   if (!sh) {
     sh = ss.insertSheet(SHEET);
-    sh.appendRow(['Timestamp', 'Text', 'Id']);
+    sh.appendRow(['Timestamp', 'Text', 'Id', 'Status']);
     sh.setFrozenRows(1);
     sh.getRange('A:A').setNumberFormat('yyyy-mm-dd hh:mm');
     sh.setColumnWidth(2, 420);
@@ -51,11 +51,12 @@ function handle_(p) {
   const sh = SpreadsheetApp.getActive().getSheetByName(SHEET);
   if (!sh) return json_({ ok: false, error: 'run setup()' });
 
-  if (p.action === 'add' || p.action === 'delete') {
+  if (['add', 'open', 'close', 'delete'].indexOf(p.action) >= 0) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      if (p.action === 'add') add_(sh, p);
+      if (p.action === 'add' || p.action === 'open') add_(sh, p);
+      else if (p.action === 'close') close_(sh, p);
       else del_(sh, p.id);
     } finally { lock.releaseLock(); }
   }
@@ -68,7 +69,16 @@ function add_(sh, p) {
   const id = String(p.id || Utilities.getUuid());
   if (findRow_(sh, id)) return; // already synced (retry)
   const ts = Number(p.ts) > 0 ? new Date(Number(p.ts)) : new Date();
-  sh.appendRow([ts, text, id]);
+  sh.appendRow([ts, text, id, p.action === 'open' ? 'open' : '']);
+}
+
+// open loop → closed: stamps the close time, so it counts for that day
+function close_(sh, p) {
+  const row = p.id && findRow_(sh, String(p.id));
+  if (!row) return;
+  const ts = Number(p.ts) > 0 ? new Date(Number(p.ts)) : new Date();
+  sh.getRange(row, 1).setValue(ts);
+  sh.getRange(row, 4).setValue('');
 }
 
 function del_(sh, id) {
@@ -86,15 +96,17 @@ function findRow_(sh, id) {
 
 function state_(sh) {
   const last = sh.getLastRow();
-  const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, 3).getValues();
+  const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, 4).getValues();
   const entries = rows
     .filter(r => r[0] instanceof Date && r[1] !== '')
-    .map(r => ({ id: String(r[2]), ts: r[0].getTime(), text: String(r[1]) }))
+    .map(r => ({ id: String(r[2]), ts: r[0].getTime(), text: String(r[1]), open: r[3] === 'open' }))
     .sort((a, b) => b.ts - a.ts);
+  const closed = entries.filter(e => !e.open);
   const day = ts => Utilities.formatDate(new Date(ts), TZ, 'yyyy-MM-dd');
   const today = day(Date.now());
-  const stats = computeStreak_(entries.map(e => day(e.ts)), today);
-  const latest = entries[0] ? { date: day(entries[0].ts), text: entries[0].text } : null;
+  const stats = computeStreak_(closed.map(e => day(e.ts)), today);
+  stats.open = entries.length - closed.length;
+  const latest = closed[0] ? { date: day(closed[0].ts), text: closed[0].text } : null;
   return { entries: entries.slice(0, 2000), stats: stats, latest: latest, today: today };
 }
 
