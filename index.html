@@ -228,14 +228,14 @@ function render() {
   // open loops pill + drawer
   if (!open.length) drawerOpen = false;
   const pill = $('openPill');
-  pill.textContent = open.length + ' open';
+  pill.textContent = 'Open';
   pill.classList.toggle('show', open.length > 0);
   pill.classList.toggle('on', drawerOpen);
   const drawer = $('drawer');
   drawer.classList.toggle('show', drawerOpen);
   drawer.innerHTML = open.map(e =>
     `<div class="ol" data-id="${esc(e.id)}">
-      <span class="t">${esc(e.text)}</span><span class="since">${dayLabel(dayOf(e.ts), today)}</span>
+      <span class="t">${esc(e.text)}</span>
       <button class="del" data-del="${esc(e.id)}">Delete</button>
       <button class="chk" data-close="${esc(e.id)}" aria-label="Close loop">✓</button></div>`).join('');
 
