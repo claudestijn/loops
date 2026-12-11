@@ -19,25 +19,24 @@
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 18px 40px; }
-  header { display: flex; justify-content: space-between; align-items: center; color: var(--muted);
-    font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
-  #sync { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+  #sync { flex: none; align-self: flex-start; margin-top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
   #sync.ok { background: var(--ok); } #sync.busy { background: var(--accent); } #sync.err { background: #e5484d; }
 
-  .hero { text-align: center; padding: 28px 0 18px; }
-  .num { font-size: 88px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .hero { display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; }
+  .num { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; min-width: 1.2em; }
+  .info { flex: 1; }
   .num.pulse { animation: pulse .6s ease; }
   @keyframes pulse { 40% { transform: scale(1.15); color: var(--accent); } }
-  .label { color: var(--muted); margin-top: 6px; }
+  .label { color: var(--muted); font-size: 15px; }
   .label b { color: var(--accent); font-weight: 600; }
-  .meta { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .meta { display: flex; gap: 14px; margin-top: 2px; font-size: 13px; color: var(--muted); }
   .meta .ice { color: var(--ice); }
 
-  .dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; margin: 8px 0 24px; }
-  .dot { aspect-ratio: 1; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 9px; }
+  .dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin: 0 0 16px; }
+  .dot { height: 6px; border-radius: 3px; background: var(--line); }
   .dot.on { background: var(--accent); }
-  .dot.frozen { background: transparent; border: 1.5px solid var(--ice); color: var(--ice); }
-  .dot.today { outline: 2px solid var(--text); outline-offset: 2px; }
+  .dot.frozen { background: var(--ice); }
+  .dot.today { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--muted); }
 
   form { display: flex; gap: 8px; }
   input[type=text] { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--line); color: var(--text);
@@ -48,14 +47,13 @@
   button:disabled { opacity: .4; }
   .hint { color: var(--muted); font-size: 13px; margin: 8px 2px 0; min-height: 18px; }
 
-  .day { margin-top: 26px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
-  .entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
-    padding: 12px 0; border-bottom: 1px solid var(--line); }
-  .entry .t { flex: 1; word-break: break-word; }
-  .entry .time { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  #list { margin-top: 14px; }
+  .entry { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .entry .d { flex: none; width: 52px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .entry .t { flex: 1; overflow-wrap: anywhere; }
   .entry.pending .t { opacity: .6; }
   .entry .del { display: none; background: #e5484d; color: #fff; padding: 6px 10px; font-size: 13px; }
-  .entry.open .del { display: block; } .entry.open .time { display: none; }
+  .entry.open .del { display: block; align-self: center; }
   .empty { color: var(--muted); text-align: center; padding: 30px 0; }
 
   #setup { display: none; } #setup.show { display: block; } #app.hide { display: none; }
@@ -65,7 +63,6 @@
 </head>
 <body>
 <main>
-  <header><span>Loops</span><span id="sync" title="sync"></span></header>
 
   <section id="setup">
     <h1>Set up this device</h1>
@@ -81,8 +78,11 @@
   <section id="app" class="hide">
     <div class="hero">
       <div class="num" id="streak">0</div>
-      <div class="label" id="label">day streak</div>
-      <div class="meta"><span id="best"></span><span id="freeze"></span></div>
+      <div class="info">
+        <div class="label" id="label">day streak</div>
+        <div class="meta"><span id="best"></span><span id="freeze"></span></div>
+      </div>
+      <span id="sync" title="sync"></span>
     </div>
     <div class="dots" id="dots"></div>
 
@@ -123,11 +123,9 @@ const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric',
 const dayOf = ts => dayFmt.format(new Date(ts));
 const nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 const prevDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
-const timeOf = ts => new Date(ts).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 function dayLabel(d, today) {
   if (d === today) return 'Today';
-  if (d === prevDay(today)) return 'Yesterday';
-  return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
 // Mirrors computeStreak_ in Code.gs
@@ -171,7 +169,7 @@ function render() {
   lastStreak = s.streak;
 
   $('label').innerHTML = s.loggedToday ? 'day streak · <b>today done</b>'
-    : s.streak ? 'day streak · close one today to keep it' : 'day streak';
+    : s.streak ? 'day streak · close one today' : 'day streak';
   $('best').textContent = 'Best ' + s.best;
   $('freeze').innerHTML = s.freeze ? '<span class="ice">❄ Freeze ready</span>' : `❄ ${s.progress}/${FREEZE_AFTER}`;
 
@@ -180,19 +178,14 @@ function render() {
   let d = today; const days = [];
   for (let i = 0; i < 14; i++) { days.unshift(d); d = prevDay(d); }
   $('dots').innerHTML = days.map(x =>
-    `<div class="dot ${logged.has(x) ? 'on' : frozen.has(x) ? 'frozen' : ''} ${x === today ? 'today' : ''}" title="${x}">${frozen.has(x) ? '❄' : ''}</div>`).join('');
+    `<div class="dot ${logged.has(x) ? 'on' : frozen.has(x) ? 'frozen' : ''} ${x === today ? 'today' : ''}" title="${x}"></div>`).join('');
 
   // list grouped by day
   if (!entries.length) { $('list').innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; return; }
-  let html = '', cur = '';
-  for (const e of entries.slice(0, 200)) {
-    const ed = dayOf(e.ts);
-    if (ed !== cur) { cur = ed; html += `<div class="day">${dayLabel(ed, today)}</div>`; }
-    html += `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${e.id}">
-      <span class="t">${esc(e.text)}</span><span class="time">${timeOf(e.ts)}</span>
-      <button class="del" data-del="${e.id}">Delete</button></div>`;
-  }
-  $('list').innerHTML = html;
+  $('list').innerHTML = entries.slice(0, 300).map(e =>
+    `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${esc(e.id)}">
+      <span class="d">${dayLabel(dayOf(e.ts), today)}</span><span class="t">${esc(e.text)}</span>
+      <button class="del" data-del="${esc(e.id)}">Delete</button></div>`).join('');
 }
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
