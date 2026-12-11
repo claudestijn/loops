@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1011">
 <title>Loops</title>
+<meta name="claude:search" content="A small dark mobile app for logging closed loops: finished tasks, answered messages, things ordered. Each day with an entry builds a streak, with a freeze earned after seven days. Shows a big streak number, a 14-day dot strip and a dated log. Habit tracker, streak counter, done list.">
+
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -71,6 +73,9 @@
     <input type="text" id="cfgU" placeholder="Apps Script URL (…/exec)" autocomplete="off">
     <input type="text" id="cfgK" placeholder="Token" autocomplete="off">
     <button id="cfgSave">Save</button>
+    <p style="margin-top:28px">Just testing?</p>
+    <button id="cfgLocal" style="background:var(--card);color:var(--text);border:1px solid var(--line)">Try without sync</button>
+    <button id="cfgDemo" style="background:var(--card);color:var(--text);border:1px solid var(--line);margin-top:8px">Try with demo data</button>
   </section>
 
   <section id="app" class="hide">
@@ -203,6 +208,13 @@ async function call(body) {
 }
 async function sync() {
   if (!cfg || syncing) return;
+  if (cfg.local) { // test mode: everything stays on this device
+    const del = new Set(queue.filter(q => q.action === 'delete').map(q => q.id));
+    const adds = queue.filter(q => q.action === 'add').map(({ id, ts, text }) => ({ id, ts, text }));
+    cache = { entries: [...adds, ...cache.entries].filter(e => !del.has(e.id)) };
+    queue = []; store.set(K.cache, cache); store.set(K.queue, queue);
+    setSync('ok'); $('hint').textContent = 'Test mode — saved on this device only.'; render(); return;
+  }
   syncing = true; setSync('busy');
   try {
     let data = null;
@@ -249,6 +261,16 @@ $('cfgSave').addEventListener('click', () => {
   const u = $('cfgU').value.trim(), k = $('cfgK').value.trim();
   if (!u || !k) return;
   cfg = { u, k }; store.set(K.cfg, cfg); start();
+});
+$('cfgLocal').addEventListener('click', () => { cfg = { local: true }; store.set(K.cfg, cfg); start(); });
+$('cfgDemo').addEventListener('click', () => {
+  // 9 logged days, one missed day after day 7 (uses the freeze), today still open
+  const samples = ['Replied to the landlord', 'Ordered new CrossFit grips', 'Paid the club invoice', 'Answered Marco on Teams',
+    'Booked the camper service', 'Sent the Q4 deck feedback', 'Returned the parcel', 'Called the insurance', 'Filed the receipts', 'Fixed the bike light'];
+  const day = 864e5, now = Date.now(), entries = [];
+  [11, 10, 9, 8, 7, 6, 5, 3, 2, 1].forEach((back, i) => entries.push({ id: 'demo' + i, ts: now - back * day, text: samples[i] }));
+  cache = { entries }; store.set(K.cache, cache);
+  cfg = { local: true }; store.set(K.cfg, cfg); start();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sync(); } });
 window.addEventListener('online', sync);
