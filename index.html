@@ -84,6 +84,9 @@
   .ol .chk { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px;
     background: transparent; border: 1.5px solid var(--accent); color: var(--accent); font-size: 14px; }
   .ol.reveal .chk { display: none; }
+  button.icon { width: 52px; padding: 0; display: grid; place-items: center; flex: none; }
+  button.icon .ring { width: 24px; height: 24px; }
+  #add .ring circle { stroke: #111; }
 
   #more { flex: none; background: transparent; color: var(--muted); padding: 0 2px; font-size: 20px; line-height: 1; letter-spacing: 1px; }
   #sync.hide { display: none; }
@@ -128,8 +131,8 @@
       <div class="dots" id="dots"></div>
       <form id="form" autocomplete="off">
         <input type="text" id="text" placeholder="What's the loop?" maxlength="500" enterkeyhint="done">
-        <button type="button" id="park" class="ghost" disabled>+ Open</button>
-        <button type="submit" id="add" disabled>Close</button>
+        <button type="button" id="park" class="ghost icon" aria-label="Park as open loop" disabled><svg class="ring gap" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg></button>
+        <button type="submit" id="add" class="icon" aria-label="Close loop" disabled><svg class="ring shut" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg></button>
       </form>
       <div class="hint" id="hint"></div>
     </div>
