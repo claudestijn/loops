@@ -1,6 +1,6 @@
 // App shell cache: opens instantly and offline. Data calls to Apps Script are never cached.
-const CACHE = 'loops-v2';
-const SHELL = ['./', 'index.html', 'manifest.json', 'ring-192.png', 'ring-512.png'];
+const CACHE = 'loops-v3';
+const SHELL = ['./', 'index.html', 'manifest.json', 'open-192.png', 'open-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

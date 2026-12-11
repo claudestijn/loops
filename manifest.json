@@ -8,8 +8,8 @@
   "background_color": "#0f1011",
   "theme_color": "#0f1011",
   "icons": [
-    { "src": "ring-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "ring-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "ring-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "open-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "open-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "open-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
