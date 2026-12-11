@@ -51,12 +51,13 @@ function handle_(p) {
   const sh = SpreadsheetApp.getActive().getSheetByName(SHEET);
   if (!sh) return json_({ ok: false, error: 'run setup()' });
 
-  if (['add', 'open', 'close', 'delete'].indexOf(p.action) >= 0) {
+  if (['add', 'open', 'close', 'edit', 'delete'].indexOf(p.action) >= 0) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
       if (p.action === 'add' || p.action === 'open') add_(sh, p);
       else if (p.action === 'close') close_(sh, p);
+      else if (p.action === 'edit') edit_(sh, p);
       else del_(sh, p.id);
     } finally { lock.releaseLock(); }
   }
@@ -79,6 +80,12 @@ function close_(sh, p) {
   const ts = Number(p.ts) > 0 ? new Date(Number(p.ts)) : new Date();
   sh.getRange(row, 1).setValue(ts);
   sh.getRange(row, 4).setValue('');
+}
+
+function edit_(sh, p) {
+  const row = p.id && findRow_(sh, String(p.id));
+  const text = String(p.text || '').trim().slice(0, 500);
+  if (row && text) sh.getRange(row, 2).setValue(text);
 }
 
 function del_(sh, id) {

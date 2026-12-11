@@ -66,6 +66,14 @@
   .entry.pending .t { opacity: .6; }
   .del { display: none; background: #e5484d; color: #fff; padding: 6px 10px; font-size: 13px; }
   .reveal .del { display: block; align-self: center; }
+  .ed { display: none; background: var(--card); color: var(--text); border: 1px solid var(--line); padding: 6px 10px; font-size: 13px; }
+  .reveal .ed { display: block; align-self: center; }
+  input.edit { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--accent);
+    border-radius: 8px; padding: 6px 8px; font: inherit; outline: none; }
+  #toast { display: none; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 8px 14px; font-size: 14px; }
+  #toast.show { display: flex; }
+  #toast button { padding: 8px 14px; font-size: 14px; }
   .empty { color: var(--muted); text-align: center; padding: 30px 0; }
 
   #drawer { display: none; max-height: 40vh; overflow-y: auto; margin: 0 0 12px; background: var(--card);
@@ -110,6 +118,7 @@
   <section id="app" class="hide">
     <div id="list"></div>
     <div class="dock">
+      <div id="toast"><span id="toastMsg">Deleted</span><button type="button" id="undo">Undo</button></div>
       <div id="drawer"></div>
       <div id="menu">
         <p id="menuMsg">Your loops live on this phone only. Make a backup now and then, and before you switch phones.</p>
@@ -141,7 +150,7 @@
 
 <script>
 {
-const TZ = 'Europe/Berlin';
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'; // follows the phone, also when travelling
 const FREEZE_AFTER = 7;
 const K = { cfg: 'loops.cfg', cache: 'loops.cache', queue: 'loops.queue' };
 const $ = id => document.getElementById(id);
@@ -199,6 +208,9 @@ function applyQueue(entries, q, markPending) {
     } else if (a.action === 'close') {
       const e = map.get(a.id);
       if (e) Object.assign(e, { open: false, ts: a.ts, pending: markPending });
+    } else if (a.action === 'edit') {
+      const e = map.get(a.id);
+      if (e) Object.assign(e, { text: a.text, pending: markPending });
     } else if (a.action === 'delete') map.delete(a.id);
   }
   return [...map.values()];
@@ -206,7 +218,11 @@ function applyQueue(entries, q, markPending) {
 const view = () => applyQueue(cache.entries, queue, true);
 
 // ---- render ----
-let lastStreak = null, lastCount = -1, stick = true, drawerOpen = false;
+let lastStreak = null, lastCount = -1, stick = true, drawerOpen = false, editingId = null;
+const textCell = e => e.id === editingId
+  ? `<input class="edit" data-edit="${esc(e.id)}" value="${esc(e.text)}" maxlength="500" enterkeyhint="done">`
+  : `<span class="t">${esc(e.text)}</span>`;
+const rowBtns = e => `<button class="ed" data-ed="${esc(e.id)}">Edit</button><button class="del" data-del="${esc(e.id)}">Delete</button>`;
 function toBottom() {
   const list = $('list');
   const go = () => {
@@ -250,19 +266,19 @@ function render() {
   drawer.classList.toggle('show', drawerOpen);
   drawer.innerHTML = open.map(e =>
     `<div class="ol" data-id="${esc(e.id)}">
-      <span class="t">${esc(e.text)}</span>
-      <button class="del" data-del="${esc(e.id)}">Delete</button>
+      ${textCell(e)}${e.id === editingId ? '' : rowBtns(e)}
       <button class="chk" data-close="${esc(e.id)}"><svg class="ring gap" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg>Close</button></div>`).join('');
 
   // closed log: oldest at top, newest at bottom
   const list = $('list');
-  if (!closed.length) { list.innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; lastCount = 0; return; }
+  if (!closed.length) { list.innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; lastCount = 0; focusEdit(); return; }
   const grew = closed.length !== lastCount; lastCount = closed.length;
   list.innerHTML = closed.slice(0, 300).reverse().map(e =>
     `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${esc(e.id)}">
-      <svg class="ring shut" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg><span class="d">${dayLabel(dayOf(e.ts), today)}</span><span class="t">${esc(e.text)}</span>
-      <button class="del" data-del="${esc(e.id)}">Delete</button></div>`).join('');
+      <svg class="ring shut" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg><span class="d">${dayLabel(dayOf(e.ts), today)}</span>${textCell(e)}
+      ${e.id === editingId ? '' : rowBtns(e)}</div>`).join('');
   if (grew) { stick = true; toBottom(); }
+  focusEdit();
 }
 
 // ---- sync ----
@@ -314,14 +330,55 @@ $('form').addEventListener('submit', ev => { ev.preventDefault(); submit('add');
 $('park').addEventListener('click', () => submit('open'));
 $('openPill').addEventListener('click', () => { drawerOpen = !drawerOpen; render(); });
 
+// ---- delete + undo ----
+let undoTimer = null, undoEntry = null;
 function removeEntry(id) {
+  const e = view().find(x => x.id === id);
+  if (!e) return;
+  undoEntry = { id: e.id, ts: e.ts, text: e.text, open: !!e.open };
   const qi = queue.findIndex(q => (q.action === 'add' || q.action === 'open') && q.id === id);
   if (qi >= 0) { queue = queue.filter(q => q.id !== id); store.set(K.queue, queue); render(); sync(); }
   else act({ action: 'delete', id });
+  $('toastMsg').textContent = 'Deleted';
+  $('toast').classList.add('show');
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { $('toast').classList.remove('show'); undoEntry = null; }, 5000);
 }
+$('undo').addEventListener('click', () => {
+  if (!undoEntry) return;
+  const e = undoEntry; undoEntry = null;
+  clearTimeout(undoTimer); $('toast').classList.remove('show');
+  act({ action: e.open ? 'open' : 'add', id: e.id, ts: e.ts, text: e.text });
+});
+
+// ---- edit ----
+function focusEdit() {
+  const el = editingId && document.querySelector('input.edit');
+  if (el && document.activeElement !== el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+function finishEdit(save, el) {
+  el = el || document.querySelector('input.edit');
+  if (!el || !el.isConnected && !save) return;
+  const id = el.dataset.edit, text = el.value.trim();
+  if (el.dataset.done) return; el.dataset.done = '1';
+  const before = view().find(x => x.id === id);
+  if (editingId === id) editingId = null;
+  if (save && text && before && text !== before.text) act({ action: 'edit', id, text: text.slice(0, 500) });
+  else render();
+}
+document.addEventListener('keydown', ev => {
+  if (!ev.target.classList || !ev.target.classList.contains('edit')) return;
+  if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true, ev.target); }
+  if (ev.key === 'Escape') finishEdit(false, ev.target);
+});
+document.addEventListener('focusout', ev => {
+  if (ev.target.classList && ev.target.classList.contains('edit')) { const el = ev.target; finishEdit(true, el); }
+});
 function onTap(ev, rowSel) {
   const t = ev.target;
   if (t.dataset && t.dataset.del) return removeEntry(t.dataset.del);
+  if (t.dataset && t.dataset.ed) { editingId = t.dataset.ed; render(); return; }
+  if (t.classList && t.classList.contains('edit')) return;
   const cb = t.closest('[data-close]');
   if (cb) {
     if (cb.classList.contains('closing')) return;
