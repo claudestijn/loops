@@ -18,11 +18,14 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 18px 40px; }
+  main { max-width: 520px; margin: 0 auto; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+    padding: calc(env(safe-area-inset-top) + 8px) 18px calc(env(safe-area-inset-bottom) + 12px); }
+  #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .dock { flex: none; border-top: 1px solid var(--line); padding-top: 12px; }
   #sync { flex: none; align-self: flex-start; margin-top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
   #sync.ok { background: var(--ok); } #sync.busy { background: var(--accent); } #sync.err { background: #e5484d; }
 
-  .hero { display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; }
+  .hero { display: flex; align-items: center; gap: 14px; padding: 0 0 10px; }
   .num { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; min-width: 1.2em; }
   .info { flex: 1; }
   .num.pulse { animation: pulse .6s ease; }
@@ -32,7 +35,7 @@
   .meta { display: flex; gap: 14px; margin-top: 2px; font-size: 13px; color: var(--muted); }
   .meta .ice { color: var(--ice); }
 
-  .dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin: 0 0 16px; }
+  .dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin: 0 0 14px; }
   .dot { height: 6px; border-radius: 3px; background: var(--line); }
   .dot.on { background: var(--accent); }
   .dot.frozen { background: var(--ice); }
@@ -45,10 +48,13 @@
   button { background: var(--accent); color: #111; border: 0; border-radius: 12px; padding: 0 18px;
     font-weight: 700; font-size: 15px; cursor: pointer; }
   button:disabled { opacity: .4; }
-  .hint { color: var(--muted); font-size: 13px; margin: 8px 2px 0; min-height: 18px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 2px 0; }
+  .hint:empty { display: none; }
 
-  #list { margin-top: 14px; }
-  .entry { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  #list > :first-child { margin-top: auto; }
+  .entry { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .entry:first-child { border-top: 0; }
   .entry .d { flex: none; width: 52px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .entry .t { flex: 1; overflow-wrap: anywhere; }
   .entry.pending .t { opacity: .6; }
@@ -76,6 +82,8 @@
   </section>
 
   <section id="app" class="hide">
+    <div id="list"></div>
+    <div class="dock">
     <div class="hero">
       <div class="num" id="streak">0</div>
       <div class="info">
@@ -91,8 +99,7 @@
       <button id="add" disabled>Close</button>
     </form>
     <div class="hint" id="hint"></div>
-
-    <div id="list"></div>
+    </div>
   </section>
 </main>
 
@@ -157,7 +164,7 @@ function view() {
 }
 
 // ---- render ----
-let lastStreak = null;
+let lastStreak = null, lastCount = -1;
 function render() {
   const entries = view();
   const today = dayOf(Date.now());
@@ -181,11 +188,13 @@ function render() {
     `<div class="dot ${logged.has(x) ? 'on' : frozen.has(x) ? 'frozen' : ''} ${x === today ? 'today' : ''}" title="${x}"></div>`).join('');
 
   // list grouped by day
-  if (!entries.length) { $('list').innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; return; }
-  $('list').innerHTML = entries.slice(0, 300).map(e =>
+  if (!entries.length) { $('list').innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; lastCount = 0; return; }
+  const list = $('list'), grew = entries.length !== lastCount; lastCount = entries.length;
+  list.innerHTML = entries.slice(0, 300).reverse().map(e =>
     `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${esc(e.id)}">
       <span class="d">${dayLabel(dayOf(e.ts), today)}</span><span class="t">${esc(e.text)}</span>
       <button class="del" data-del="${esc(e.id)}">Delete</button></div>`).join('');
+  if (grew) list.scrollTop = list.scrollHeight;
 }
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
