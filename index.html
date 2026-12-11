@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1011">
+<title>Loops</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0f1011; --card: #18191b; --line: #26282b; --text: #ecebe8; --muted: #8a8c90;
+    --accent: #ff7a1a; --ice: #7cc4ff; --ok: #3ecf8e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 18px 40px; }
+  header { display: flex; justify-content: space-between; align-items: center; color: var(--muted);
+    font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  #sync { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+  #sync.ok { background: var(--ok); } #sync.busy { background: var(--accent); } #sync.err { background: #e5484d; }
+
+  .hero { text-align: center; padding: 28px 0 18px; }
+  .num { font-size: 88px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .num.pulse { animation: pulse .6s ease; }
+  @keyframes pulse { 40% { transform: scale(1.15); color: var(--accent); } }
+  .label { color: var(--muted); margin-top: 6px; }
+  .label b { color: var(--accent); font-weight: 600; }
+  .meta { display: flex; justify-content: center; gap: 18px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .meta .ice { color: var(--ice); }
+
+  .dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; margin: 8px 0 24px; }
+  .dot { aspect-ratio: 1; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 9px; }
+  .dot.on { background: var(--accent); }
+  .dot.frozen { background: transparent; border: 1.5px solid var(--ice); color: var(--ice); }
+  .dot.today { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  form { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--line); color: var(--text);
+    border-radius: 12px; padding: 14px; font-size: 16px; outline: none; }
+  input[type=text]:focus { border-color: var(--accent); }
+  button { background: var(--accent); color: #111; border: 0; border-radius: 12px; padding: 0 18px;
+    font-weight: 700; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: .4; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 2px 0; min-height: 18px; }
+
+  .day { margin-top: 26px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  .entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .entry .t { flex: 1; word-break: break-word; }
+  .entry .time { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .entry.pending .t { opacity: .6; }
+  .entry .del { display: none; background: #e5484d; color: #fff; padding: 6px 10px; font-size: 13px; }
+  .entry.open .del { display: block; } .entry.open .time { display: none; }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+
+  #setup { display: none; } #setup.show { display: block; } #app.hide { display: none; }
+  #setup h1 { font-size: 28px; margin: 20px 0 6px; } #setup p { color: var(--muted); }
+  #setup input { width: 100%; margin: 6px 0 12px; } #setup button { width: 100%; padding: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header><span>Loops</span><span id="sync" title="sync"></span></header>
+
+  <section id="setup">
+    <h1>Set up this device</h1>
+    <p>Open the setup link from your email, or paste the details here. You only do this once per device.</p>
+    <input type="text" id="cfgU" placeholder="Apps Script URL (…/exec)" autocomplete="off">
+    <input type="text" id="cfgK" placeholder="Token" autocomplete="off">
+    <button id="cfgSave">Save</button>
+  </section>
+
+  <section id="app" class="hide">
+    <div class="hero">
+      <div class="num" id="streak">0</div>
+      <div class="label" id="label">day streak</div>
+      <div class="meta"><span id="best"></span><span id="freeze"></span></div>
+    </div>
+    <div class="dots" id="dots"></div>
+
+    <form id="form" autocomplete="off">
+      <input type="text" id="text" placeholder="What did you close?" maxlength="500" enterkeyhint="done">
+      <button id="add" disabled>Close</button>
+    </form>
+    <div class="hint" id="hint"></div>
+
+    <div id="list"></div>
+  </section>
+</main>
+
+<script>
+const TZ = 'Europe/Berlin';
+const FREEZE_AFTER = 7;
+const K = { cfg: 'loops.cfg', cache: 'loops.cache', queue: 'loops.queue' };
+const $ = id => document.getElementById(id);
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// ---- config: from #u=...&k=... link, else stored ----
+(function readHash() {
+  if (!location.hash.includes('k=')) return;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('u') && h.get('k')) store.set(K.cfg, { u: h.get('u'), k: h.get('k') });
+  history.replaceState(null, '', location.pathname);
+})();
+let cfg = store.get(K.cfg, null);
+let cache = store.get(K.cache, { entries: [] });
+let queue = store.get(K.queue, []);
+
+// ---- dates ----
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const dayOf = ts => dayFmt.format(new Date(ts));
+const nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+const prevDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
+const timeOf = ts => new Date(ts).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+function dayLabel(d, today) {
+  if (d === today) return 'Today';
+  if (d === prevDay(today)) return 'Yesterday';
+  return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+// Mirrors computeStreak_ in Code.gs
+function computeStreak(dates, today) {
+  const set = new Set(dates);
+  const out = { streak: 0, best: 0, freeze: false, progress: 0, frozen: [], loggedToday: set.has(today) };
+  if (!set.size) return out;
+  let d = [...set].sort()[0], streak = 0, best = 0, freeze = false, since = 0;
+  while (d <= today) {
+    if (set.has(d)) {
+      streak++;
+      if (!freeze && ++since >= FREEZE_AFTER) { freeze = true; since = 0; }
+    } else if (d < today) {
+      if (freeze && streak > 0) { freeze = false; since = 0; out.frozen.push(d); }
+      else { streak = 0; since = 0; freeze = false; }
+    }
+    best = Math.max(best, streak);
+    d = nextDay(d);
+  }
+  return Object.assign(out, { streak, best, freeze, progress: since });
+}
+
+// entries = server cache + pending adds − pending deletes
+function view() {
+  const del = new Set(queue.filter(q => q.action === 'delete').map(q => q.id));
+  const known = new Set(cache.entries.map(e => e.id));
+  const pend = queue.filter(q => q.action === 'add' && !known.has(q.id)).map(q => ({ id: q.id, ts: q.ts, text: q.text, pending: true }));
+  return [...pend, ...cache.entries].filter(e => !del.has(e.id)).sort((a, b) => b.ts - a.ts);
+}
+
+// ---- render ----
+let lastStreak = null;
+function render() {
+  const entries = view();
+  const today = dayOf(Date.now());
+  const s = computeStreak(entries.map(e => dayOf(e.ts)), today);
+
+  const num = $('streak');
+  num.textContent = s.streak;
+  if (lastStreak !== null && s.streak > lastStreak) { num.classList.remove('pulse'); void num.offsetWidth; num.classList.add('pulse'); }
+  lastStreak = s.streak;
+
+  $('label').innerHTML = s.loggedToday ? 'day streak · <b>today done</b>'
+    : s.streak ? 'day streak · close one today to keep it' : 'day streak';
+  $('best').textContent = 'Best ' + s.best;
+  $('freeze').innerHTML = s.freeze ? '<span class="ice">❄ Freeze ready</span>' : `❄ ${s.progress}/${FREEZE_AFTER}`;
+
+  // last 14 days
+  const logged = new Set(entries.map(e => dayOf(e.ts))), frozen = new Set(s.frozen);
+  let d = today; const days = [];
+  for (let i = 0; i < 14; i++) { days.unshift(d); d = prevDay(d); }
+  $('dots').innerHTML = days.map(x =>
+    `<div class="dot ${logged.has(x) ? 'on' : frozen.has(x) ? 'frozen' : ''} ${x === today ? 'today' : ''}" title="${x}">${frozen.has(x) ? '❄' : ''}</div>`).join('');
+
+  // list grouped by day
+  if (!entries.length) { $('list').innerHTML = '<div class="empty">No loops closed yet. Start with one small thing.</div>'; return; }
+  let html = '', cur = '';
+  for (const e of entries.slice(0, 200)) {
+    const ed = dayOf(e.ts);
+    if (ed !== cur) { cur = ed; html += `<div class="day">${dayLabel(ed, today)}</div>`; }
+    html += `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${e.id}">
+      <span class="t">${esc(e.text)}</span><span class="time">${timeOf(e.ts)}</span>
+      <button class="del" data-del="${e.id}">Delete</button></div>`;
+  }
+  $('list').innerHTML = html;
+}
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---- sync ----
+let syncing = false;
+function setSync(c) { $('sync').className = c; }
+async function call(body) {
+  const res = await fetch(cfg.u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ token: cfg.k }, body)) });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || 'error');
+  return data;
+}
+async function sync() {
+  if (!cfg || syncing) return;
+  syncing = true; setSync('busy');
+  try {
+    let data = null;
+    while (queue.length) {
+      const q = queue[0];
+      data = await call(q);
+      queue.shift(); store.set(K.queue, queue);
+    }
+    if (!data) data = await call({ action: 'state' });
+    cache = { entries: data.entries }; store.set(K.cache, cache);
+    setSync('ok'); $('hint').textContent = '';
+  } catch (e) {
+    setSync('err');
+    if (String(e.message) === 'unauthorized') { $('hint').textContent = 'Token rejected — open your setup link again.'; }
+    else if (queue.length) { $('hint').textContent = `Offline — ${queue.length} waiting to sync.`; }
+  } finally { syncing = false; render(); }
+}
+
+// ---- actions ----
+const input = $('text'), btn = $('add');
+input.addEventListener('input', () => { btn.disabled = !input.value.trim(); });
+$('form').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random()).toString();
+  queue.push({ action: 'add', id, ts: Date.now(), text }); store.set(K.queue, queue);
+  input.value = ''; btn.disabled = true; input.blur();
+  render(); sync();
+});
+$('list').addEventListener('click', ev => {
+  const delId = ev.target.dataset && ev.target.dataset.del;
+  if (delId) {
+    const qi = queue.findIndex(q => q.action === 'add' && q.id === delId);
+    if (qi >= 0) queue.splice(qi, 1); else queue.push({ action: 'delete', id: delId });
+    store.set(K.queue, queue); render(); sync(); return;
+  }
+  const row = ev.target.closest('.entry');
+  if (!row) return;
+  document.querySelectorAll('.entry.open').forEach(r => r !== row && r.classList.remove('open'));
+  row.classList.toggle('open');
+});
+$('cfgSave').addEventListener('click', () => {
+  const u = $('cfgU').value.trim(), k = $('cfgK').value.trim();
+  if (!u || !k) return;
+  cfg = { u, k }; store.set(K.cfg, cfg); start();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sync(); } });
+window.addEventListener('online', sync);
+
+function start() {
+  const ok = !!cfg;
+  $('setup').classList.toggle('show', !ok);
+  $('app').classList.toggle('hide', !ok);
+  if (ok) { render(); sync(); }
+}
+start();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
