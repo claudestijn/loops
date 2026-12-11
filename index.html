@@ -75,9 +75,15 @@
   .ol:first-child { border-top: 0; }
   .ol .t { flex: 1; overflow-wrap: anywhere; }
   .ol .since { color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .ol .chk { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: transparent;
-    border: 2px solid var(--accent); color: var(--accent); font-size: 15px; line-height: 1; }
-  .ol.reveal .since, .ol.reveal .chk { display: none; }
+  .ring { flex: none; width: 17px; height: 17px; }
+  .ring circle { fill: none; stroke: var(--accent); stroke-width: 2.2;
+    transform: rotate(-4deg); transform-origin: center; transition: stroke-dasharray .3s ease; }
+  .ring.gap circle { stroke-dasharray: 34 10; }
+  .ring.shut circle, .closing .ring.gap circle { stroke-dasharray: 44 0; }
+  .entry .ring { align-self: center; }
+  .ol .chk { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px;
+    background: transparent; border: 1.5px solid var(--accent); color: var(--accent); font-size: 14px; }
+  .ol.reveal .chk { display: none; }
 
   #more { flex: none; background: transparent; color: var(--muted); padding: 0 2px; font-size: 20px; line-height: 1; letter-spacing: 1px; }
   #sync.hide { display: none; }
@@ -243,7 +249,7 @@ function render() {
     `<div class="ol" data-id="${esc(e.id)}">
       <span class="t">${esc(e.text)}</span>
       <button class="del" data-del="${esc(e.id)}">Delete</button>
-      <button class="chk" data-close="${esc(e.id)}" aria-label="Close loop">✓</button></div>`).join('');
+      <button class="chk" data-close="${esc(e.id)}"><svg class="ring gap" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg>Close</button></div>`).join('');
 
   // closed log: oldest at top, newest at bottom
   const list = $('list');
@@ -251,7 +257,7 @@ function render() {
   const grew = closed.length !== lastCount; lastCount = closed.length;
   list.innerHTML = closed.slice(0, 300).reverse().map(e =>
     `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${esc(e.id)}">
-      <span class="d">${dayLabel(dayOf(e.ts), today)}</span><span class="t">${esc(e.text)}</span>
+      <svg class="ring shut" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg><span class="d">${dayLabel(dayOf(e.ts), today)}</span><span class="t">${esc(e.text)}</span>
       <button class="del" data-del="${esc(e.id)}">Delete</button></div>`).join('');
   if (grew) { stick = true; toBottom(); }
 }
@@ -312,8 +318,15 @@ function removeEntry(id) {
 }
 function onTap(ev, rowSel) {
   const t = ev.target;
-  if (t.dataset.del) return removeEntry(t.dataset.del);
-  if (t.dataset.close) return act({ action: 'close', id: t.dataset.close, ts: Date.now() });
+  if (t.dataset && t.dataset.del) return removeEntry(t.dataset.del);
+  const cb = t.closest('[data-close]');
+  if (cb) {
+    if (cb.classList.contains('closing')) return;
+    cb.classList.add('closing');
+    const id = cb.dataset.close, ts = Date.now();
+    setTimeout(() => act({ action: 'close', id, ts }), 350);
+    return;
+  }
   const row = t.closest(rowSel);
   if (!row) return;
   document.querySelectorAll('.reveal').forEach(r => r !== row && r.classList.remove('reveal'));
