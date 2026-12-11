@@ -164,7 +164,17 @@ function view() {
 }
 
 // ---- render ----
-let lastStreak = null, lastCount = -1;
+let lastStreak = null, lastCount = -1, stick = true;
+// keep the newest loop in view, also when the screen/frame resizes (keyboard, app bars, viewer)
+function toBottom() {
+  const list = $('list');
+  const go = () => {
+    list.scrollTop = list.scrollHeight;
+    const last = list.lastElementChild;
+    if (last && list.scrollHeight <= list.clientHeight + 1) last.scrollIntoView({ block: 'end' }); // page itself scrolls
+  };
+  go(); requestAnimationFrame(go); setTimeout(go, 250);
+}
 function render() {
   const entries = view();
   const today = dayOf(Date.now());
@@ -194,7 +204,7 @@ function render() {
     `<div class="entry ${e.pending ? 'pending' : ''}" data-id="${esc(e.id)}">
       <span class="d">${dayLabel(dayOf(e.ts), today)}</span><span class="t">${esc(e.text)}</span>
       <button class="del" data-del="${esc(e.id)}">Delete</button></div>`).join('');
-  if (grew) list.scrollTop = list.scrollHeight;
+  if (grew) { stick = true; toBottom(); }
 }
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -277,6 +287,13 @@ $('cfgDemo').addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sync(); } });
 window.addEventListener('online', sync);
 
+{
+  const list = $('list');
+  list.addEventListener('scroll', () => { stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40; }, { passive: true });
+  const ro = new ResizeObserver(() => { if (stick) toBottom(); });
+  ro.observe(list); ro.observe(document.documentElement);
+  window.addEventListener('load', () => { if (stick) toBottom(); });
+}
 function start() {
   const ok = !!cfg;
   $('setup').classList.toggle('show', !ok);
