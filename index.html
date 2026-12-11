@@ -79,29 +79,35 @@
     border: 2px solid var(--accent); color: var(--accent); font-size: 15px; line-height: 1; }
   .ol.reveal .since, .ol.reveal .chk { display: none; }
 
-  #setup { display: none; } #setup.show { display: block; } #app.hide { display: none; }
-  #setup h1 { font-size: 28px; margin: 20px 0 6px; } #setup p { color: var(--muted); }
-  #setup input { width: 100%; margin: 6px 0 12px; } #setup button { width: 100%; padding: 14px; }
+  #more { flex: none; background: transparent; color: var(--muted); padding: 0 2px; font-size: 20px; line-height: 1; letter-spacing: 1px; }
+  #sync.hide { display: none; }
+  #menu { display: none; margin: 0 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  #menu.show { display: block; }
+  #menu p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+  #menu .row { display: flex; gap: 8px; }
+  #menu .row button { flex: 1; padding: 11px; }
+  #menu textarea { display: none; width: 100%; height: 90px; margin-top: 10px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
+  #menu.restoring textarea, #menu.backup textarea { display: block; }
+  #menu .go { display: none; width: 100%; margin-top: 8px; padding: 11px; }
+  #menu.restoring .go { display: block; }
+  #app.hide { display: none; }
 </style>
 </head>
 <body>
 <main>
 
-  <section id="setup">
-    <h1>Set up this device</h1>
-    <p>Open the setup link from your email, or paste the details here. You only do this once per device.</p>
-    <input type="text" id="cfgU" placeholder="Apps Script URL (…/exec)" autocomplete="off">
-    <input type="text" id="cfgK" placeholder="Token" autocomplete="off">
-    <button id="cfgSave">Save</button>
-    <p style="margin-top:28px">Just testing?</p>
-    <button id="cfgLocal" class="ghost">Try without sync</button>
-    <button id="cfgDemo" class="ghost" style="margin-top:8px">Try with demo data</button>
-  </section>
 
   <section id="app" class="hide">
     <div id="list"></div>
     <div class="dock">
       <div id="drawer"></div>
+      <div id="menu">
+        <p id="menuMsg">Your loops live on this phone only. Make a backup now and then, and before you switch phones.</p>
+        <div class="row"><button type="button" class="ghost" id="bkCopy">Backup</button><button type="button" class="ghost" id="bkRestore">Restore</button></div>
+        <textarea id="bkText" spellcheck="false"></textarea>
+        <button type="button" class="go" id="bkGo">Restore these loops</button>
+      </div>
       <div class="hero">
         <div class="num" id="streak">0</div>
         <div class="info">
@@ -109,7 +115,7 @@
           <div class="meta"><span id="best"></span><span id="freeze"></span></div>
         </div>
         <div class="side">
-          <span id="sync" title="sync"></span>
+          <span style="display:flex;align-items:center;gap:10px"><span id="sync" title="sync"></span><button type="button" id="more" aria-label="Backup and restore">⋯</button></span>
           <button id="openPill" type="button"></button>
         </div>
       </div>
@@ -142,7 +148,7 @@ if (location.hash.includes('k=')) {
   if (h.get('u') && h.get('k')) store.set(K.cfg, { u: h.get('u'), k: h.get('k') });
   history.replaceState(null, '', location.pathname);
 }
-let cfg = store.get(K.cfg, null);
+let cfg = store.get(K.cfg, null) || { local: true }; // device-only unless a sync link was opened
 let cache = store.get(K.cache, { entries: [] });
 let queue = store.get(K.queue, []);
 
@@ -265,7 +271,7 @@ async function sync() {
   if (cfg.local) { // test mode: everything stays on this device
     cache = { entries: applyQueue(cache.entries, queue, false) };
     queue = []; store.set(K.cache, cache); store.set(K.queue, queue);
-    setSync('ok'); $('hint').textContent = 'Test mode — saved on this device only.'; render(); return;
+    $('sync').classList.add('hide'); render(); return;
   }
   syncing = true; setSync('busy');
   try {
@@ -316,22 +322,39 @@ function onTap(ev, rowSel) {
 $('list').addEventListener('click', ev => onTap(ev, '.entry'));
 $('drawer').addEventListener('click', ev => onTap(ev, '.ol'));
 
-$('cfgSave').addEventListener('click', () => {
-  const u = $('cfgU').value.trim(), k = $('cfgK').value.trim();
-  if (!u || !k) return;
-  cfg = { u, k }; store.set(K.cfg, cfg); start();
+
+// ---- backup / restore ----
+const menu = $('menu'), bk = $('bkText'), msg = $('menuMsg');
+const MSG = msg.textContent;
+$('more').addEventListener('click', () => {
+  const show = !menu.classList.contains('show');
+  menu.className = show ? 'show' : ''; msg.textContent = MSG; bk.value = '';
+  if (show) { drawerOpen = false; render(); }
 });
-$('cfgLocal').addEventListener('click', () => { cfg = { local: true }; store.set(K.cfg, cfg); start(); });
-$('cfgDemo').addEventListener('click', () => {
-  // 10 logged days, one missed day after day 7 (uses the freeze), today still open, plus a few open loops
-  const samples = ['Replied to the landlord', 'Ordered new CrossFit grips', 'Paid the club invoice', 'Answered Marco on Teams',
-    'Booked the camper service', 'Sent the Q4 deck feedback', 'Returned the parcel', 'Called the insurance', 'Filed the receipts', 'Fixed the bike light'];
-  const day = 864e5, now = Date.now(), entries = [];
-  [11, 10, 9, 8, 7, 6, 5, 3, 2, 1].forEach((back, i) => entries.push({ id: 'demo' + i, ts: now - back * day, text: samples[i] }));
-  [['Reply to Jonas about the camper trip', 4], ['Order new basketball shoes', 2], ['Cancel the old phone contract', 0]]
-    .forEach(([text, back], i) => entries.push({ id: 'demo-open' + i, ts: now - back * day, text, open: true }));
-  cache = { entries }; store.set(K.cache, cache);
-  cfg = { local: true }; store.set(K.cfg, cfg); start();
+$('openPill').addEventListener('click', () => { menu.className = ''; });
+$('bkCopy').addEventListener('click', async () => {
+  const entries = applyQueue(cache.entries, queue, false).map(({ id, ts, text, open }) => open ? { id, ts, text, open } : { id, ts, text });
+  const data = JSON.stringify({ app: 'loops', v: 1, at: Date.now(), entries });
+  menu.className = 'show backup'; bk.value = data;
+  try { await navigator.clipboard.writeText(data); msg.textContent = `Copied ${entries.length} loops. Paste them somewhere safe (a note, an email to yourself).`; }
+  catch (e) { bk.select(); msg.textContent = `Copy the text below and keep it somewhere safe (${entries.length} loops).`; }
+});
+$('bkRestore').addEventListener('click', () => {
+  menu.className = 'show restoring'; bk.value = ''; bk.focus();
+  msg.textContent = 'Paste a backup below. Loops you already have stay; missing ones are added.';
+});
+$('bkGo').addEventListener('click', () => {
+  let data;
+  try { data = JSON.parse(bk.value.trim()); } catch (e) { msg.textContent = 'That doesn\'t look like a Loops backup.'; return; }
+  const inc = (data && Array.isArray(data.entries) ? data.entries : [])
+    .filter(e => e && e.id && Number(e.ts) > 0 && typeof e.text === 'string' && e.text.trim())
+    .map(e => ({ id: String(e.id), ts: Number(e.ts), text: e.text.slice(0, 500), open: !!e.open }));
+  if (!inc.length) { msg.textContent = 'No loops found in that text.'; return; }
+  const have = new Set(cache.entries.map(e => e.id));
+  const add = inc.filter(e => !have.has(e.id));
+  cache = { entries: [...cache.entries, ...add] }; store.set(K.cache, cache);
+  menu.className = 'show'; bk.value = ''; msg.textContent = `Restored ${add.length} loops (${inc.length - add.length} were already here).`;
+  lastCount = -1; render();
 });
 
 const list = $('list');
@@ -343,12 +366,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 window.addEventListener('online', sync);
 
 function start() {
-  const ok = !!cfg;
-  $('setup').classList.toggle('show', !ok);
-  $('app').classList.toggle('hide', !ok);
-  if (ok) { render(); sync(); }
+  $('app').classList.remove('hide');
+  render(); sync();
 }
 start();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
