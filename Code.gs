@@ -5,7 +5,6 @@
 const TZ = 'Europe/Berlin';
 const SHEET = 'Log';
 const APP_URL = 'https://claudestijn.github.io/loops/';
-const FREEZE_AFTER = 7; // consecutive logged days to earn 1 freeze (max 1 banked)
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
@@ -111,38 +110,9 @@ function state_(sh) {
   const closed = entries.filter(e => !e.open);
   const day = ts => Utilities.formatDate(new Date(ts), TZ, 'yyyy-MM-dd');
   const today = day(Date.now());
-  const stats = computeStreak_(closed.map(e => day(e.ts)), today);
-  stats.open = entries.length - closed.length;
+  const stats = { closed: closed.length, open: entries.length - closed.length };
   const latest = closed[0] ? { date: day(closed[0].ts), text: closed[0].text } : null;
   return { entries: entries.slice(0, 2000), stats: stats, latest: latest, today: today };
-}
-
-// Same rules as the web app: 1 freeze earned after 7 logged days in a row (max 1 banked).
-// A missed day uses the freeze; otherwise the streak resets. Today never breaks a streak.
-function computeStreak_(dates, today) {
-  const set = new Set(dates);
-  const out = { streak: 0, best: 0, freeze: false, progress: 0, frozen: [], loggedToday: set.has(today) };
-  if (!set.size) return out;
-  let d = Array.from(set).sort()[0];
-  let streak = 0, best = 0, freeze = false, since = 0;
-  while (d <= today) {
-    if (set.has(d)) {
-      streak++;
-      if (!freeze && ++since >= FREEZE_AFTER) { freeze = true; since = 0; }
-    } else if (d < today) {
-      if (freeze && streak > 0) { freeze = false; since = 0; out.frozen.push(d); }
-      else { streak = 0; since = 0; freeze = false; }
-    }
-    best = Math.max(best, streak);
-    d = nextDay_(d);
-  }
-  return Object.assign(out, { streak: streak, best: best, freeze: freeze, progress: since });
-}
-
-function nextDay_(d) {
-  const t = new Date(d + 'T12:00:00Z');
-  t.setUTCDate(t.getUTCDate() + 1);
-  return t.toISOString().slice(0, 10);
 }
 
 function json_(o) {

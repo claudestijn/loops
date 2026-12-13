@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1011">
 <title>Loops</title>
-<meta name="claude:search" content="A small dark mobile app for logging closed loops: finished tasks, answered messages, things ordered. Each day with an entry builds a streak, with a freeze earned after seven days. Things still pending can be parked as open loops in a hidden drawer and closed with one tap. Habit tracker, streak counter, done list.">
+<meta name="claude:search" content="A small dark mobile app for logging closed loops: finished tasks, answered messages, things ordered. A big counter shows how many loops you have closed. Things still pending can be parked as open loops in a hidden drawer and closed with one tap. Done list, counter, habit tracker.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="open-192.png">
 <link rel="apple-touch-icon" href="open-192.png">
 <style>
   :root {
     --bg: #0f1011; --card: #18191b; --line: #26282b; --text: #ecebe8; --muted: #8a8c90;
-    --accent: #ff7a1a; --ice: #7cc4ff; --ok: #3ecf8e;
+    --accent: #ff7a1a; --ok: #3ecf8e;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
@@ -25,7 +25,7 @@
   #sync.ok { background: var(--ok); } #sync.busy { background: var(--accent); } #sync.err { background: #e5484d; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-  .hero { display: flex; align-items: center; gap: 14px; padding: 0 0 10px; }
+  .hero { display: flex; align-items: center; gap: 14px; padding: 0 0 12px; }
   .num { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; min-width: 1.2em; }
   .info { flex: 1; }
   .num.pulse { animation: pulse .6s ease; }
@@ -33,18 +33,12 @@
   .label { color: var(--muted); font-size: 15px; }
   .label b { color: var(--accent); font-weight: 600; }
   .meta { display: flex; gap: 14px; margin-top: 2px; font-size: 13px; color: var(--muted); }
-  .meta .ice { color: var(--ice); }
   .side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; align-self: stretch; justify-content: space-between; }
   #openPill { display: none; background: var(--card); color: var(--muted); border: 1px solid var(--line);
     border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 600; }
   #openPill.show { display: block; }
   #openPill.on { color: var(--text); border-color: var(--muted); }
 
-  .dots { display: flex; justify-content: space-between; align-items: center; margin: 0 2px 14px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); flex: none; }
-  .dot.on { background: var(--accent); }
-  .dot.frozen { background: var(--ice); }
-  .dot.today { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--muted); }
 
   form { display: flex; gap: 8px; }
   input[type=text] { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--line); color: var(--text);
@@ -127,17 +121,15 @@
         <button type="button" class="go" id="bkGo">Restore these loops</button>
       </div>
       <div class="hero">
-        <div class="num" id="streak">0</div>
+        <div class="num" id="count">0</div>
         <div class="info">
-          <div class="label" id="label">day streak</div>
-          <div class="meta"><span id="best"></span><span id="freeze"></span></div>
+          <div class="label" id="label">loops closed</div>
         </div>
         <div class="side">
           <span style="display:flex;align-items:center;gap:10px"><span id="sync" title="sync"></span><button type="button" id="more" aria-label="Backup and restore">⋯</button></span>
           <button id="openPill" type="button"></button>
         </div>
       </div>
-      <div class="dots" id="dots"></div>
       <form id="form" autocomplete="off">
         <input type="text" id="text" placeholder="What's the loop?" maxlength="500" enterkeyhint="done">
         <button type="button" id="park" class="ghost icon" aria-label="Park as open loop" disabled><svg class="ring gap" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7"/></svg></button>
@@ -151,7 +143,6 @@
 <script>
 {
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'; // follows the phone, also when travelling
-const FREEZE_AFTER = 7;
 const K = { cfg: 'loops.cfg', cache: 'loops.cache', queue: 'loops.queue' };
 const $ = id => document.getElementById(id);
 
@@ -173,31 +164,9 @@ let queue = store.get(K.queue, []);
 // ---- dates ----
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 const dayOf = ts => dayFmt.format(new Date(ts));
-const nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
-const prevDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
 const dayLabel = (d, today) => d === today ? 'Today'
   : new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// Mirrors computeStreak_ in Code.gs
-function computeStreak(dates, today) {
-  const set = new Set(dates);
-  const out = { streak: 0, best: 0, freeze: false, progress: 0, frozen: [], loggedToday: set.has(today) };
-  if (!set.size) return out;
-  let d = [...set].sort()[0], streak = 0, best = 0, freeze = false, since = 0;
-  while (d <= today) {
-    if (set.has(d)) {
-      streak++;
-      if (!freeze && ++since >= FREEZE_AFTER) { freeze = true; since = 0; }
-    } else if (d < today) {
-      if (freeze && streak > 0) { freeze = false; since = 0; out.frozen.push(d); }
-      else { streak = 0; since = 0; freeze = false; }
-    }
-    best = Math.max(best, streak);
-    d = nextDay(d);
-  }
-  return Object.assign(out, { streak, best, freeze, progress: since });
-}
 
 // Apply queued actions on top of a list of entries. Entry: { id, ts, text, open? }
 function applyQueue(entries, q, markPending) {
@@ -218,7 +187,7 @@ function applyQueue(entries, q, markPending) {
 const view = () => applyQueue(cache.entries, queue, true);
 
 // ---- render ----
-let lastStreak = null, lastCount = -1, stick = true, drawerOpen = false, editingId = null;
+let lastTotal = null, lastCount = -1, stick = true, drawerOpen = false, editingId = null;
 const textCell = e => e.id === editingId
   ? `<input class="edit" data-edit="${esc(e.id)}" value="${esc(e.text)}" maxlength="500" enterkeyhint="done">`
   : `<span class="t">${esc(e.text)}</span>`;
@@ -238,23 +207,12 @@ function render() {
   const closed = all.filter(e => !e.open).sort((a, b) => b.ts - a.ts);
   const open = all.filter(e => e.open).sort((a, b) => a.ts - b.ts);
   const today = dayOf(Date.now());
-  const s = computeStreak(closed.map(e => dayOf(e.ts)), today);
 
-  const num = $('streak');
-  num.textContent = s.streak;
-  if (lastStreak !== null && s.streak > lastStreak) { num.classList.remove('pulse'); void num.offsetWidth; num.classList.add('pulse'); }
-  lastStreak = s.streak;
-  $('label').innerHTML = s.loggedToday ? 'day streak · <b>today done</b>'
-    : s.streak ? 'day streak · close one today' : 'day streak';
-  $('best').textContent = 'Best ' + s.best;
-  $('freeze').innerHTML = s.freeze ? '<span class="ice">❄ Freeze ready</span>' : `❄ ${s.progress}/${FREEZE_AFTER}`;
-
-  // last 14 days
-  const logged = new Set(closed.map(e => dayOf(e.ts))), frozen = new Set(s.frozen);
-  let d = today; const days = [];
-  for (let i = 0; i < 14; i++) { days.unshift(d); d = prevDay(d); }
-  $('dots').innerHTML = days.map(x =>
-    `<div class="dot ${logged.has(x) ? 'on' : frozen.has(x) ? 'frozen' : ''} ${x === today ? 'today' : ''}" title="${x}"></div>`).join('');
+  const num = $('count');
+  num.textContent = closed.length;
+  if (lastTotal !== null && closed.length > lastTotal) { num.classList.remove('pulse'); void num.offsetWidth; num.classList.add('pulse'); }
+  lastTotal = closed.length;
+  $('label').textContent = closed.length === 1 ? 'loop closed' : 'loops closed';
 
   // open loops pill + drawer
   if (!open.length) drawerOpen = false;
