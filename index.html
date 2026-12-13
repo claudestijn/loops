@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0f1011">
 <title>Loops</title>
 <meta name="claude:search" content="A small dark mobile app for logging closed loops: finished tasks, answered messages, things ordered. A big counter shows how many loops you have closed. Things still pending can be parked as open loops in a hidden drawer and closed with one tap. Done list, counter, habit tracker.">
@@ -15,9 +15,10 @@
     --accent: #ff7a1a; --ok: #3ecf8e;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--bg); color: var(--text);
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text);
     font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 520px; margin: 0 auto; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  /* pinned to the visible screen: no vh math, so the bottom never slides under Samsung's nav bar */
+  main { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column;
     padding: calc(env(safe-area-inset-top) + 8px) 18px calc(env(safe-area-inset-bottom) + 12px); }
   #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .dock { flex: none; border-top: 1px solid var(--line); padding-top: 12px; }
@@ -51,7 +52,7 @@
   .hint { color: var(--muted); font-size: 12px; margin: 6px 2px 0; }
   .hint:empty { display: none; }
 
-  #list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; }
   #list > :first-child { margin-top: auto; }
   .entry { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
   .entry:first-child { border-top: 0; }
